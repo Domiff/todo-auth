@@ -7,6 +7,8 @@ password and get a **JWT** pair: the access token in the response body and the r
 ## Features
 
 - **Auth**: register, login, refresh and logout endpoints.
+- **Telegram link**: optional unique `tg_id` on `users`; included in every newly issued JWT
+  (register, login, refresh) so downstream services can read it from the access token.
 - **Tokens**: RS256 JWT (authx). Access lives 15 minutes, refresh 30 days.
 - **Refresh rotation**: every refresh token works once. `/auth/refresh` burns it atomically
   (Redis `SET NX`), so two concurrent requests with the same token can't both get a new pair.
@@ -86,7 +88,8 @@ chmod 600 keys/jwt-private.pem
 ```
 
 The private key stays in this service. Other services only need `jwt-public.pem` to verify access
-tokens. The keys are never copied into the Docker image: compose mounts `./keys` read-only.
+tokens and read `tg_id` from the payload. The keys are never copied into the Docker image: compose
+mounts `./keys` read-only.
 
 ## Local development (without Docker)
 
@@ -170,6 +173,10 @@ Response body of register, login and refresh:
 {"access": "<access token>", "type": "bearer"}
 ```
 
+The access token payload carries custom claim `tg_id` (string): the user's Telegram id when set,
+or the literal `"None"` when `users.tg_id` is still `NULL`. Set or change `tg_id` in the
+[admin panel](#admin-panel) (or in SQL); the user must log in again or refresh tokens for a new JWT.
+
 Login and register also set two cookies:
 
 - `refresh_token_cookie`: the refresh token (`HttpOnly`, `Secure`, `SameSite=Lax`, 30 days).
@@ -234,11 +241,14 @@ Interactive docs (`IS_DEBUG=true` only): `/docs`.
 ## Admin panel
 
 `/admin` lets only active superusers in. There is no command to create one yet: register through
-the API, then set the flag in the database:
+the API, then promote the account in the admin UI or in SQL:
 
 ```sql
 UPDATE users SET is_superuser = true WHERE email = 'admin@example.com';
 ```
+
+In the **Users** view you can edit **Telegram ID** (`tg_id`, optional, unique). Existing sessions
+keep the old claim until login or refresh.
 
 ## Development tooling
 
