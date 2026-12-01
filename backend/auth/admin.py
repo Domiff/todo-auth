@@ -14,12 +14,14 @@ class UserAdmin(BaseAdmin, model=User):
     column_list = [
         User.id,
         User.email,
+        User.tg_id,
         User.is_active,
         User.is_superuser,
     ]
     column_details_list = [
         User.id,
         User.email,
+        User.tg_id,
         User.is_active,
         User.is_superuser,
         User.created_at,
@@ -29,6 +31,7 @@ class UserAdmin(BaseAdmin, model=User):
         User.id: "Unique identifier",
         User.email: "Email",
         User.password: "Password",
+        User.tg_id: "Telegram ID",
         User.is_active: "Status",
         User.is_superuser: "Administrator",
         User.created_at: "Created at",
@@ -36,10 +39,12 @@ class UserAdmin(BaseAdmin, model=User):
     }
     column_searchable_list = [
         User.email,
+        User.tg_id,
     ]
     column_sortable_list = [
         User.id,
         User.email,
+        User.tg_id,
         User.is_active,
         User.created_at,
         User.updated_at,
@@ -52,11 +57,13 @@ class UserAdmin(BaseAdmin, model=User):
     form_create_rules = [
         "email",
         "password",
+        "tg_id",
         "is_active",
         "is_superuser",
     ]
     form_edit_rules = [
         "email",
+        "tg_id",
         "is_active",
         "is_superuser",
     ]
