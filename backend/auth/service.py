@@ -1,4 +1,5 @@
 import math
+from typing import TYPE_CHECKING
 
 import jwt
 from authx import RequestToken
@@ -16,6 +17,9 @@ from backend.core.logging import get_logger
 from backend.core.settings import settings
 from backend.infrastructures.redis import key_builder, redis
 
+if TYPE_CHECKING:
+    from backend.auth.models import User
+
 logger = get_logger(__name__)
 
 
@@ -27,8 +31,8 @@ class AuthService:
         self.user_repo = UserRepository(self.session)
 
     @staticmethod
-    def _authenticate(user_id: int, response: Response) -> TokenSchema:
-        token_pair = auth.create_token_pair(uid=str(user_id))
+    def _authenticate(user: "User", response: Response) -> TokenSchema:
+        token_pair = auth.create_token_pair(uid=str(user.id), data={"tg_id": str(user.tg_id)})
         auth.set_refresh_cookies(
             token_pair.refresh_token,
             response,
@@ -57,7 +61,7 @@ class AuthService:
 
         logger.info("User created successfully", extra={"user_id": user.id})
 
-        return self._authenticate(user.id, response)
+        return self._authenticate(user, response)
 
     async def login(
         self, credentials: CredentialsSchema, response: Response
@@ -83,7 +87,7 @@ class AuthService:
 
         logger.info("User logged in", extra={"user_id": user.id})
 
-        return self._authenticate(user.id, response)
+        return self._authenticate(user, response)
 
     async def logout(
         self, access: RequestToken, refresh: RequestToken, response: Response
@@ -146,4 +150,4 @@ class AuthService:
 
         logger.info("Tokens refreshed", extra={"user_id": user.id})
 
-        return self._authenticate(user.id, response)
+        return self._authenticate(user, response)
