@@ -9,6 +9,7 @@ class User(Base):
 
     email: Mapped[str] = mapped_column(String(75), unique=True)
     password: Mapped[str]
+    tg_id: Mapped[int] = mapped_column(unique=True, nullable=True)
     is_active: Mapped[bool] = mapped_column(default=True)
     is_superuser: Mapped[bool] = mapped_column(default=False)
 
