@@ -16,7 +16,7 @@ class TokenSchema(BaseModel):
 class UserSchema(BaseModel):
     id: int
     email: EmailStr
-    tg_id: int
+    tg_id: int | None
     is_active: bool
     is_superuser: bool
     created_at: datetime
