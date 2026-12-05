@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth.exceptions import Unauthorized
 from backend.auth.repository import UserRepository
-from backend.auth.schemas import CredentialsSchema, TokenSchema
+from backend.auth.schemas import CredentialsSchema, TokenSchema, TgSyncCredentialsSchema
 from backend.auth.security import auth
 from backend.auth.utils import hash_password, verify_password
 from backend.core.exceptions import AlreadyExists
@@ -32,7 +32,9 @@ class AuthService:
 
     @staticmethod
     def _authenticate(user: "User", response: Response) -> TokenSchema:
-        token_pair = auth.create_token_pair(uid=str(user.id), data={"tg_id": str(user.tg_id)})
+        token_pair = auth.create_token_pair(
+            uid=str(user.id), data={"tg_id": str(user.tg_id)}
+        )
         auth.set_refresh_cookies(
             token_pair.refresh_token,
             response,
@@ -49,12 +51,13 @@ class AuthService:
     async def register(
         self, credentials: CredentialsSchema, response: Response
     ) -> TokenSchema:
-        data = {
-            "email": credentials.email,
-            "password": hash_password(credentials.password),
-        }
         try:
-            user = await self.user_repo.create(data)
+            user = await self.user_repo.create(
+                {
+                    "email": credentials.email,
+                    "password": hash_password(credentials.password),
+                }
+            )
         except IntegrityError as e:
             logger.error("User already exists", extra={"email": credentials.email})
             raise AlreadyExists() from e
@@ -150,4 +153,22 @@ class AuthService:
 
         logger.info("Tokens refreshed", extra={"user_id": user.id})
 
+        return self._authenticate(user, response)
+
+    async def sync_tg(
+        self, credentials: TgSyncCredentialsSchema, response: Response
+    ) -> TokenSchema:
+        user = await self.user_repo.get_by_email(email=credentials.email)
+
+        if not user:
+            user = await self.user_repo.create(
+                {
+                    "email": credentials.email,
+                    "password": hash_password(credentials.password),
+                    "tg_id": credentials.tg_id,
+                }
+            )
+            return self._authenticate(user, response)
+
+        await self.user_repo.update(user=user, data={"tg_id": credentials.tg_id})
         return self._authenticate(user, response)

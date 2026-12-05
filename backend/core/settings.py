@@ -45,7 +45,7 @@ class CORSSettings(BaseSettings):
 
 class AdminSettings(BaseSettings):
     ADMIN_SECRET_KEY: str
-    ADMIN_BASE_URL: str = "/admin"
+    ADMIN_BASE_URL: str = "/auth/admin"
 
 
 class AuthSettings(BaseSettings):

@@ -8,6 +8,12 @@ class CredentialsSchema(BaseModel):
     password: str
 
 
+class TgSyncCredentialsSchema(BaseModel):
+    email: EmailStr
+    password: str
+    tg_id: int
+
+
 class TokenSchema(BaseModel):
     access: str
     type: str = "bearer"
