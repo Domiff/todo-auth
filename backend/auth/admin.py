@@ -32,7 +32,7 @@ class UserAdmin(BaseAdmin, model=User):
         User.email: "Email",
         User.password: "Password",
         User.tg_id: "Telegram ID",
-        User.is_active: "Status",
+        User.is_active: "Is active",
         User.is_superuser: "Administrator",
         User.created_at: "Created at",
         User.updated_at: "Updated at",
@@ -50,7 +50,7 @@ class UserAdmin(BaseAdmin, model=User):
         User.updated_at,
     ]
     column_filters = [
-        BooleanFilter(User.is_active, title="Status"),
+        BooleanFilter(User.is_active, title="Is active"),
         BooleanFilter(User.is_superuser, title="Administrator"),
     ]
 
@@ -82,11 +82,11 @@ class UserAdmin(BaseAdmin, model=User):
             data["password"] = hash_password(data["password"])
 
     @action(
-        name="change_status",
-        label="Change status",
+        name="change_is_active",
+        label="Change is_active",
         confirmation_message="Are you sure?",
     )
-    async def change_status(self, request: Request):
+    async def change_is_active(self, request: Request):
         pks = [pk for pk in request.query_params.get("pks", "").split(",") if pk]
 
         async with session_maker() as session:
@@ -97,6 +97,6 @@ class UserAdmin(BaseAdmin, model=User):
                     await user_repo.update(user, {"is_active": not user.is_active})
             await session.commit()
 
-        Flash.success(request, "Statuses changed successfully")
+        Flash.success(request, "Is active changed successfully")
 
         return RedirectResponse(request.url_for("admin:list", identity=self.identity))
