@@ -8,12 +8,16 @@ from backend.auth.exceptions import Unauthorized
 from backend.auth.models import User
 from backend.auth.repository import UserRepository
 from backend.auth.security import auth
-from backend.auth.service import AuthService
+from backend.auth.service import AuthService, UserService
 from backend.core.depends import SessionDep
 
 
 def get_auth_service(session: SessionDep) -> AuthService:
     return AuthService(session)
+
+
+def get_user_service(session: SessionDep) -> UserService:
+    return UserService(session)
 
 
 async def get_current_user(request: Request, session: SessionDep) -> User:
@@ -45,7 +49,13 @@ async def get_refresh_token(request: Request) -> RequestToken:
     )
 
 
+def get_user_repository(session: SessionDep):
+    return UserRepository(session=session)
+
+
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 AccessTokenDep = Annotated[RequestToken, Depends(get_access_token)]
 RefreshTokenDep = Annotated[RequestToken, Depends(get_refresh_token)]
+UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]

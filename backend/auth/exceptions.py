@@ -9,3 +9,8 @@ class Forbidden(AppException):
 class Unauthorized(AppException):
     DETAIL = "Unauthorized"
     STATUS_CODE = 401
+
+
+class PasswordsNotMatch(AppException):
+    DETAIL = "Passwords not match"
+    STATUS_CODE = 400

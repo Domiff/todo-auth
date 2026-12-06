@@ -7,12 +7,17 @@ from fastapi import Response, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.auth.exceptions import Unauthorized
+from backend.auth.exceptions import Unauthorized, PasswordsNotMatch
 from backend.auth.repository import UserRepository
-from backend.auth.schemas import CredentialsSchema, TokenSchema, TgSyncCredentialsSchema
+from backend.auth.schemas import (
+    CredentialsSchema,
+    TokenSchema,
+    TgSyncCredentialsSchema,
+    UserDeleteSchema,
+)
 from backend.auth.security import auth
 from backend.auth.utils import hash_password, verify_password
-from backend.core.exceptions import AlreadyExists
+from backend.core.exceptions import AlreadyExists, DoesNotExists
 from backend.core.logging import get_logger
 from backend.core.settings import settings
 from backend.infrastructures.redis import key_builder, redis
@@ -170,8 +175,35 @@ class AuthService:
             )
             return self._authenticate(user, response)
 
-        if not verify_password(credentials.password, user.password):         
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST)
+        if not verify_password(credentials.password, user.password):
+            raise PasswordsNotMatch
 
         await self.user_repo.update(user=user, data={"tg_id": credentials.tg_id})
         return self._authenticate(user, response)
+
+
+class UserService:
+    def __init__(self, session: AsyncSession):
+        self.session = session
+        self.user_repo = UserRepository(self.session)
+
+    async def delete(self, user: User, user_delete: UserDeleteSchema) -> None:
+        await self.user_repo.delete(user=user, is_soft=user_delete.is_soft)
+
+        if user_delete.is_soft == False:
+            # TODO: add rabbitmq producer
+            ...
+
+    async def restore(self, credentials: CredentialsSchema) -> User:
+        user = await self.user_repo.get_by_email(email=credentials.email)
+
+        if not user:
+            raise DoesNotExists(detail="User with same credentials not found")
+
+        if not verify_password(credentials.password, user.password):
+            raise PasswordsNotMatch
+
+        if user.is_active:
+            return user
+
+        return await self.user_repo.update(user=user, data={"is_active": True})

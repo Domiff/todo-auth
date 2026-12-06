@@ -5,12 +5,15 @@ from backend.auth.depends import (
     AuthServiceDep,
     CurrentUserDep,
     RefreshTokenDep,
+    UserRepositoryDep,
+    UserServiceDep,
 )
 from backend.auth.schemas import (
     CredentialsSchema,
     UserSchema,
     TgSyncCredentialsSchema,
     TokenSchema,
+    UserDeleteSchema,
 )
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
