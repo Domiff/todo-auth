@@ -26,12 +26,13 @@ class UserRepository(BaseRepository):
     async def get_by_id(self, id: int) -> User | None:
         return await self.session.get(User, id)
 
-    async def update(self, user: User, data: dict[str, Any]) -> None:
+    async def update(self, user: User, data: dict[str, Any]) -> User:
         for key, value in data.items():
             if not hasattr(User, key):
                 raise AttributeError(f"User has no field {key!r}")
             setattr(user, key, value)
         await self.session.flush()
+        return user
 
     async def delete(self, user: User, is_soft: bool) -> None:
         if is_soft:
