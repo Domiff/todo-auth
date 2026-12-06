@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 import jwt
 from authx import RequestToken
-from fastapi import Response
+from fastapi import Response, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -169,6 +169,9 @@ class AuthService:
                 }
             )
             return self._authenticate(user, response)
+
+        if not verify_password(credentials.password, user.password):         
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST)
 
         await self.user_repo.update(user=user, data={"tg_id": credentials.tg_id})
         return self._authenticate(user, response)
