@@ -1,10 +1,10 @@
 import asyncio
-from datetime import datetime
-from uuid import UUID
+from datetime import datetime, UTC
+from uuid import UUID, uuid4
 
 from aio_pika import connect_robust
 from aio_pika.abc import AbstractChannel, AbstractRobustConnection
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.core.logging import get_logger
 from backend.core.settings import settings
@@ -19,14 +19,17 @@ lock = asyncio.Lock()
 class Event[DataT: BaseModel](BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    specversion: str
-    id: UUID
-    source: str
+    specversion: str = "1.0"
+    id: UUID = Field(default_factory=uuid4)
+    source: str = "todo-auth"
     type: str
-    time: datetime
+    time: datetime = Field(default_factory=lambda: datetime.now(UTC))
     subject: str | None = None
-    datacontenttype: str
+    datacontenttype: str = "application/json"
     data: DataT
+
+    def to_bytes(self) -> bytes:
+        return self.model_dump_json().encode()
 
 
 async def connect() -> None:
