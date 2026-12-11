@@ -5,7 +5,7 @@ from sqladmin.filters import BooleanFilter
 
 from backend.admin.base import BaseAdmin
 from backend.auth.models import User
-from backend.auth.repository import UserRepository
+from backend.auth.repositories import UserRepository
 from backend.auth.utils import hash_password
 from backend.infrastructures.postgresql import session_maker
 

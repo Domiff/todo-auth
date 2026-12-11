@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.auth.exceptions import Unauthorized, PasswordsNotMatch
-from backend.auth.repository import UserRepository
+from backend.auth.repositories import UserRepository
 from backend.auth.schemas import (
     CredentialsSchema,
     TokenSchema,

@@ -3,7 +3,7 @@ from pwdlib.exceptions import UnknownHashError
 from sqladmin.authentication import AuthenticationBackend
 
 from backend.auth.models import User
-from backend.auth.repository import UserRepository
+from backend.auth.repositories import UserRepository
 from backend.auth.utils import verify_password
 from backend.infrastructures.postgresql import session_maker
 

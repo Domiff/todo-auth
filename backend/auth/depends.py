@@ -6,7 +6,7 @@ from fastapi import Depends, Request
 
 from backend.auth.exceptions import Unauthorized
 from backend.auth.models import User
-from backend.auth.repository import UserRepository
+from backend.auth.repositories import UserRepository
 from backend.auth.security import auth
 from backend.auth.services import AuthService, UserService
 from backend.core.depends import SessionDep
