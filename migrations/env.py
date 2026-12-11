@@ -10,6 +10,7 @@ from alembic import context
 from backend.core.settings import settings
 from backend.infrastructures.postgresql import Base
 from backend.auth.models import User  # noqa
+from backend.outbox.models import Outbox  # noqa
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
