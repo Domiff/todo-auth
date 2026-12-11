@@ -14,6 +14,9 @@ from backend.auth.schemas import (
     TokenSchema,
     TgSyncCredentialsSchema,
     UserDeleteSchema,
+    UserSchema,
+    UserEventType,
+    UserRoutingKey,
 )
 from backend.auth.security import auth
 from backend.auth.utils import hash_password, verify_password
@@ -21,6 +24,7 @@ from backend.core.exceptions import AlreadyExists, DoesNotExists
 from backend.core.logging import get_logger
 from backend.core.settings import settings
 from backend.infrastructures.redis import key_builder, redis
+from backend.outbox.repositories import OutboxRepository
 
 if TYPE_CHECKING:
     from backend.auth.models import User
@@ -186,13 +190,22 @@ class UserService:
     def __init__(self, session: AsyncSession):
         self.session = session
         self.user_repo = UserRepository(self.session)
+        self.outbox_repo = OutboxRepository(self.session)
 
     async def delete(self, user: User, user_delete: UserDeleteSchema) -> None:
-        await self.user_repo.delete(user=user, is_soft=user_delete.is_soft)
+        if user_delete.is_soft:
+            await self.user_repo.delete(user=user, is_soft=True)
+            return
 
-        if user_delete.is_soft == False:
-            # TODO: add rabbitmq producer
-            ...
+        user_schema = UserSchema.model_validate(user)
+        await self.user_repo.delete(user=user, is_soft=False)
+        await self.outbox_repo.create(
+            {
+                "event_type": UserEventType.DELETED,
+                "routing_key": UserRoutingKey.DELETED,
+                "payload": user_schema.model_dump(mode="json"),
+            }
+        )
 
     async def restore(self, credentials: CredentialsSchema) -> User:
         user = await self.user_repo.get_by_email(email=credentials.email)
