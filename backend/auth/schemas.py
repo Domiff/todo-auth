@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
@@ -33,3 +34,11 @@ class UserSchema(BaseModel):
 
 class UserDeleteSchema(BaseModel):
     is_soft: bool
+
+
+class UserEventType(StrEnum):
+    DELETED = "todo.user.deleted.v1"
+
+
+class UserRoutingKey(StrEnum):
+    DELETED = "users.deleted"
