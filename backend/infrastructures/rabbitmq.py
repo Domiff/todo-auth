@@ -1,10 +1,12 @@
 import asyncio
-from datetime import datetime, UTC
+import json
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID, uuid4
 
-from aio_pika import connect_robust
+from aio_pika import DeliveryMode, Message, connect_robust
 from aio_pika.abc import AbstractChannel, AbstractRobustConnection
-from pydantic import BaseModel, ConfigDict, Field
 
 from backend.core.logging import get_logger
 from backend.core.settings import settings
@@ -16,20 +18,27 @@ channel: AbstractChannel | None = None
 lock = asyncio.Lock()
 
 
-class Event[DataT: BaseModel](BaseModel):
-    model_config = ConfigDict(frozen=True)
+def to_json_value(value: object) -> str:
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    raise TypeError(f"{type(value).__name__} is not JSON serializable")
 
-    specversion: str = "1.0"
-    id: UUID = Field(default_factory=uuid4)
-    source: str = "todo-auth"
+
+@dataclass(frozen=True, kw_only=True)
+class Event:
     type: str
-    time: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    data: dict[str, Any]
+    specversion: str = "1.0"
+    id: UUID = field(default_factory=uuid4)
+    source: str = "todo-auth"
+    time: datetime = field(default_factory=lambda: datetime.now(UTC))
     subject: str | None = None
     datacontenttype: str = "application/json"
-    data: DataT
 
     def to_bytes(self) -> bytes:
-        return self.model_dump_json().encode()
+        return json.dumps(asdict(self), default=to_json_value).encode()
 
 
 async def connect() -> None:
@@ -58,3 +67,13 @@ def get_channel() -> AbstractChannel:
     if channel is None or channel.is_closed:
         raise RuntimeError("RabbitMQ is not connected")
     return channel
+
+
+async def publish(event: Event, routing_key: str, tasks_exchange: str) -> None:
+    ch = get_channel()
+    exchange = await ch.get_exchange(name=tasks_exchange, ensure=False)
+
+    await exchange.publish(
+        routing_key=routing_key,
+        message=Message(body=event.to_bytes(), delivery_mode=DeliveryMode.PERSISTENT),
+    )
