@@ -13,8 +13,11 @@ password and get a **JWT** pair: the access token in the response body and the r
 - **Refresh rotation**: every refresh token works once. `/auth/refresh` burns it atomically
   (Redis `SET NX`), so two concurrent requests with the same token can't both get a new pair.
 - **Logout**: revokes both tokens. Revoked tokens are kept in Redis by `jti` until they expire.
-- **Admin panel**: sqladmin at `/admin`, available only to active superusers.
-- **Messaging**: a RabbitMQ connection is opened on startup for publishing events.
+- **Admin panel**: sqladmin at `/admin` for active superusers — manage users and inspect outbox events.
+- **Users**: account delete (soft or hard) and restore for inactive accounts.
+- **Messaging**: transactional outbox — hard delete enqueues a `todo.user.deleted.v1` event;
+  a separate **outbox relay** worker publishes to RabbitMQ (`todo.users`, routing key `users.deleted`).
+  Soft delete does not emit an event (tasks in todo-api stay until the user is hard-deleted).
 
 ## Tech stack
 
@@ -34,17 +37,19 @@ password and get a **JWT** pair: the access token in the response body and the r
 ```text
 .
 ├── backend/
-│   ├── main.py                    # app = create_app()
-│   ├── core/                      # settings, logging, app factory, error handlers
-│   ├── auth/                      # models, repository, service, router, authx config
+│   ├── main.py                    # Uvicorn entry (app = create_app())
+│   ├── run_outbox.py              # outbox relay worker (polling loop)
+│   ├── core/                      # settings, logging, app factory, /health, errors
+│   ├── auth/                      # models, repositories, services, routers, authx
+│   ├── outbox/                    # outbox model, repository, relay, sqladmin view
 │   ├── admin/                     # sqladmin setup and admin login backend
-│   └── infrastructures/           # postgresql, redis and rabbitmq clients
+│   └── infrastructures/           # postgresql, redis and rabbitmq (used by relay)
 ├── migrations/                    # Alembic migrations
 ├── templates/sqladmin/            # sqladmin template overrides (email login form)
 ├── keys/                          # RSA key pair for JWT (gitignored)
 ├── alembic.ini
 ├── Dockerfile
-├── docker-compose.yml             # auth service only; infrastructure is in todo-infrastructure
+├── docker-compose.yml             # auth API + outbox relay; infra in todo-infrastructure
 ├── pyproject.toml
 └── uv.lock
 ```
@@ -110,6 +115,12 @@ mounts `./keys` read-only.
    uv run fastapi dev --port 8010
    ```
 
+5. (Optional) Start the outbox relay in another terminal (needs RabbitMQ and the `todo.users`
+   exchange from todo-infrastructure):
+   ```bash
+   uv run python -m backend.run_outbox
+   ```
+
 The refresh cookie is set with the `Secure` flag, so a client opened over plain HTTP may not send it
 back. Browsers allow it on `localhost`, but Insomnia, Postman and curl don't.
 
@@ -119,8 +130,9 @@ Postgres, Redis and RabbitMQ are not part of this repository. They run in the se
 **todo-infrastructure** stack, and this service connects to it over the external Docker network
 **`todo-network`**.
 
-Start order: **todo-infrastructure → todo-auth**. The app connects to RabbitMQ on startup and fails
-to start if the broker is down.
+Start order: **todo-infrastructure → todo-auth** (API and outbox worker). The API only needs
+Postgres and Redis; RabbitMQ is used by the **outbox** container / `run_outbox`, not by Uvicorn
+lifespan.
 
 ## Docker Compose
 
@@ -141,9 +153,10 @@ to start if the broker is down.
    docker compose exec auth alembic upgrade head
    ```
 
-| Service        | Container   | Port                 | Notes                                                    |
-|----------------|-------------|----------------------|----------------------------------------------------------|
-| Auth (Uvicorn) | `todo-auth` | 8010 (not published) | Reachable as `todo-auth:8010` from other services in `todo-network` |
+| Service        | Container          | Port                 | Notes                                                    |
+|----------------|--------------------|----------------------|----------------------------------------------------------|
+| Auth (Uvicorn) | `todo-auth`        | 8010 (not published) | `GET /health` for Docker healthcheck; on `todo-network` as `todo-auth:8010` |
+| Outbox relay   | `todo-auth-outbox` | —                    | `python -m backend.run_outbox`; starts after `auth` is healthy |
 
 ### Reverse proxy
 
@@ -167,6 +180,9 @@ the admin panel through the proxy set `ADMIN_BASE_URL=/auth/admin`.
 | POST   | `/auth/logout`   | `Authorization` + refresh cookie + `X-CSRF-TOKEN` | `204`, both tokens revoked, cookies cleared |
 | POST   | `/auth/verify`   | `Authorization`                                | `200`, current user |
 | POST   | `/auth/sync-tg`   | JSON `{"email", "password", "tg_id"}`         | `200`, access token in the body, refresh cookie |
+| GET    | `/health`        | —                                             | `200`, `{"status": "ok"}` (liveness, not in OpenAPI) |
+| DELETE | `/users/`        | `Authorization` + JSON `{"is_soft": bool}`    | `204`; hard delete writes an outbox row for todo-api |
+| PATCH  | `/users/restore` | JSON `{"email", "password"}`                  | `200`, user body; only if the account is inactive |
 
 Response body of register, login and refresh:
 
@@ -248,8 +264,19 @@ the API, then promote the account in the admin UI or in SQL:
 UPDATE users SET is_superuser = true WHERE email = 'admin@example.com';
 ```
 
-In the **Users** view you can edit **Telegram ID** (`tg_id`, optional, unique). Existing sessions
-keep the old claim until login or refresh.
+Views are grouped in the sidebar:
+
+| Category     | View    | What you can do |
+|--------------|---------|-----------------|
+| **Access**   | Users   | Create and edit users, `tg_id`, `is_active`, `is_superuser`; bulk toggle active |
+| **Messaging**| Outbox  | Read-only list of outbox rows (event type, routing key, `processed_at`, payload JSON) |
+
+**Users** — change **Telegram ID** (`tg_id`, optional, unique). Existing sessions keep the old JWT
+claim until login or refresh.
+
+**Outbox** — for debugging delivery: pending rows have empty `processed_at`; after the relay
+publishes successfully, `processed_at` is set. Rows cannot be created, edited or deleted from the
+admin UI.
 
 ## Development tooling
 
