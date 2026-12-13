@@ -17,6 +17,7 @@ connection: AbstractRobustConnection | None = None
 channel: AbstractChannel | None = None
 lock = asyncio.Lock()
 
+EXCHANGE = "todo.users"
 
 def to_json_value(value: object) -> str:
     if isinstance(value, UUID):
@@ -69,9 +70,9 @@ def get_channel() -> AbstractChannel:
     return channel
 
 
-async def publish(event: Event, routing_key: str, tasks_exchange: str) -> None:
+async def publish(event: Event, routing_key: str, exchange_name: str) -> None:
     ch = get_channel()
-    exchange = await ch.get_exchange(name=tasks_exchange, ensure=False)
+    exchange = await ch.get_exchange(name=exchange_name, ensure=False)
 
     await exchange.publish(
         routing_key=routing_key,
