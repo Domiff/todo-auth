@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.admin.setup import setup_admin
 from backend.auth.admin import UserAdmin
+from backend.outbox.admin import OutboxAdmin
 from backend.auth.router import router as auth_router
 from backend.core.errors import setup_auth_errors
 from backend.core.health import router as health_router
@@ -47,5 +48,6 @@ def create_app() -> FastAPI:
 
     admin = setup_admin(app)
     admin.add_view(UserAdmin)
+    admin.add_view(OutboxAdmin)
 
     return app
