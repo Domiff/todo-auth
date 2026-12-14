@@ -62,7 +62,7 @@ class RedisSettings(BaseSettings):
     REDIS_DB: int = 0
     REDIS_USER: str
     REDIS_PASSWORD: str
-    CONNECTION_POOL_MAXSIZE: int = 10
+    CONNECTION_POOL_MAX_SIZE: int = 10
     EXPIRE: int = 60 * 60
 
     @property

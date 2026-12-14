@@ -74,7 +74,7 @@ def key_builder(prefix: str, key: str | int) -> str:
 def get_redis() -> Redis:
     return Redis.from_url(
         settings.redis.url,
-        max_connections=settings.redis.CONNECTION_POOL_MAXSIZE,
+        max_connections=settings.redis.CONNECTION_POOL_MAX_SIZE,
         decode_responses=True,
     )
 
