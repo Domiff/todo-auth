@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime, UTC
 from typing import Any
 
 from sqlalchemy import select
@@ -26,8 +27,19 @@ class UserRepository(BaseRepository):
     async def get_by_id(self, id: int) -> User | None:
         return await self.session.get(User, id)
 
-    async def get_inactive(self, limit: int) -> Sequence[User]:
-        query = select(User).where(User.is_active.is_(False)).limit(limit)
+    async def get_inactive(
+        self, limit: int, inactive_before: datetime
+    ) -> Sequence[User]:
+        query = (
+            select(User)
+            .where(
+                User.is_active.is_(False),
+                User.inactive_at.is_not(None),
+                User.inactive_at <= inactive_before,
+            )
+            .order_by(User.inactive_at)
+            .limit(limit)
+        )
         users = await self.session.scalars(query)
         return users.all()
 
@@ -41,7 +53,7 @@ class UserRepository(BaseRepository):
 
     async def delete(self, user: User, is_soft: bool) -> None:
         if is_soft:
-            await self.update(user, {"is_active": False})
+            await self.update(user, {"is_active": False, "inactive_at": datetime.now(UTC)})
         else:
             await self.session.delete(user)
             await self.session.flush()

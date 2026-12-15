@@ -26,6 +26,7 @@ class UserSchema(BaseModel):
     tg_id: int | None
     is_active: bool
     is_superuser: bool
+    inactive_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

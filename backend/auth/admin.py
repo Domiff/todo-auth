@@ -1,3 +1,5 @@
+from datetime import datetime, UTC
+
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 from sqladmin import Flash, action
@@ -26,6 +28,7 @@ class UserAdmin(BaseAdmin, model=User):
         User.is_superuser,
         User.created_at,
         User.updated_at,
+        User.inactive_at,
     ]
     column_labels = {
         User.id: "Unique identifier",
@@ -36,6 +39,7 @@ class UserAdmin(BaseAdmin, model=User):
         User.is_superuser: "Administrator",
         User.created_at: "Created at",
         User.updated_at: "Updated at",
+        User.inactive_at: "Inactive at",
     }
     column_searchable_list = [
         User.email,
@@ -48,6 +52,7 @@ class UserAdmin(BaseAdmin, model=User):
         User.is_active,
         User.created_at,
         User.updated_at,
+        User.inactive_at,
     ]
     column_filters = [
         BooleanFilter(User.is_active, title="Is active"),
@@ -94,7 +99,15 @@ class UserAdmin(BaseAdmin, model=User):
             for pk in pks:
                 user = await user_repo.get_by_id(int(pk))
                 if user is not None:
-                    await user_repo.update(user, {"is_active": not user.is_active})
+                    await user_repo.update(
+                        user,
+                        {
+                            "is_active": not user.is_active,
+                            "inactive_at": None
+                            if not user.is_active
+                            else datetime.now(UTC),
+                        },
+                    )
             await session.commit()
 
         Flash.success(request, "Is active changed successfully")

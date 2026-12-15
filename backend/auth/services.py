@@ -219,4 +219,6 @@ class UserService:
         if user.is_active:
             return user
 
-        return await self.user_repo.update(user=user, data={"is_active": True})
+        return await self.user_repo.update(
+            user=user, data={"is_active": True, "inactive_at": None}
+        )

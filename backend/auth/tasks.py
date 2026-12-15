@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from backend.core.logging import get_logger
 from backend.core.settings import settings
@@ -25,8 +25,12 @@ async def remove_user_task():
         try:
             user_repo = UserRepository(session)
             outbox_repo = OutboxRepository(session)
+            inactive_before = datetime.now(UTC) - timedelta(
+                seconds=settings.auth.INACTIVE_USER_RETENTION_SECONDS
+            )
             users = await user_repo.get_inactive(
-                settings.auth.INACTIVE_USER_CLEANUP_BATCH_SIZE
+                settings.auth.INACTIVE_USER_CLEANUP_BATCH_SIZE,
+                inactive_before,
             )
 
             for user in users:
