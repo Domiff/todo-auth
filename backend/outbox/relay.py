@@ -1,11 +1,9 @@
-from datetime import datetime, UTC
-
-from sqlalchemy import select
+from datetime import UTC, datetime
 
 from backend.core.logging import get_logger
 from backend.infrastructures.postgresql import session_maker
 from backend.infrastructures.rabbitmq import Event, publish
-from backend.outbox.models import Outbox
+from backend.outbox.repositories import OutboxRepository
 
 logger = get_logger(__name__)
 
@@ -13,15 +11,9 @@ logger = get_logger(__name__)
 async def publish_outbox(exchange_name: str):
     async with session_maker() as session:
         try:
-            result = await session.execute(
-                select(Outbox)
-                .where(Outbox.processed_at.is_(None))
-                .order_by(Outbox.created_at)
-                .limit(10)
-                .with_for_update(skip_locked=True)
-            )
-            events = result.scalars().all()
-    
+            outbox_repo = OutboxRepository(session)
+            events = await outbox_repo.find_unprocessed(limit=10)
+
             for event in events:
                 payload = event.payload
                 await publish(
@@ -33,8 +25,8 @@ async def publish_outbox(exchange_name: str):
                     routing_key=event.routing_key,
                     exchange_name=exchange_name,
                 )
-                event.processed_at = datetime.now(tz=UTC)
-                
+                await outbox_repo.update(event, {"processed_at": datetime.now(UTC)})
+
                 logger.info(
                     "Published outbox event",
                     extra={
