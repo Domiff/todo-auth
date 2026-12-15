@@ -54,6 +54,8 @@ class AuthSettings(BaseSettings):
     JWT_ALGORITHM: str = "RS256"
     JWT_ACCESS_TOKEN_EXPIRES: int = 900
     JWT_REFRESH_TOKEN_EXPIRES: int = 2_592_000
+    INACTIVE_USER_CLEANUP_BATCH_SIZE: int = 10
+    INACTIVE_USER_CLEANUP_INTERVAL_SECONDS: int = 3600
 
 
 class RedisSettings(BaseSettings):

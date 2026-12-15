@@ -33,6 +33,45 @@ services:
       auth:
         condition: service_healthy
 
+  tasks:
+    container_name: todo-auth-tasks
+    build:
+      dockerfile: Dockerfile
+      context: .
+    command:
+      - taskiq
+      - worker
+      - backend.infrastructures.taskiq:broker
+      - --fs-discover
+      - --tasks-pattern
+      - backend/**/tasks.py
+      - --no-configure-logging
+      - --workers
+      - "1"
+      - --shutdown-timeout
+      - "30"
+      - --wait-tasks-timeout
+      - "30"
+    env_file:
+      - .env
+
+  taskiq-scheduler:
+    container_name: todo-auth-taskiq-scheduler
+    build:
+      dockerfile: Dockerfile
+      context: .
+    command:
+      - taskiq
+      - scheduler
+      - backend.infrastructures.taskiq:scheduler
+      - --fs-discover
+      - --tasks-pattern
+      - backend/**/tasks.py
+      - --log-level
+      - INFO
+    env_file:
+      - .env
+
 networks:
   default:
     external: true

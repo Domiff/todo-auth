@@ -26,6 +26,11 @@ class UserRepository(BaseRepository):
     async def get_by_id(self, id: int) -> User | None:
         return await self.session.get(User, id)
 
+    async def get_inactive(self, limit: int) -> Sequence[User]:
+        query = select(User).where(User.is_active.is_(False)).limit(limit)
+        users = await self.session.scalars(query)
+        return users.all()
+
     async def update(self, user: User, data: dict[str, Any]) -> User:
         for key, value in data.items():
             if not hasattr(User, key):
