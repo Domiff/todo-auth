@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
-from backend.auth.router.auth import router as auth_router
-from backend.auth.router.users import router as users_router
+from backend.auth.routers.auth import router as auth_router
+from backend.auth.routers.users import router as users_router
 
 
 router = APIRouter()
