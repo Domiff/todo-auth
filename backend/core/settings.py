@@ -95,6 +95,11 @@ class UvicornSettings(BaseSettings):
     UVICORN_ROOT_PATH: str = ""
 
 
+class TaskiqSettings(AppSettings):
+    TASKIQ_RETRY_COUNT: int = 5
+    TASKIQ_RETRY_DELAY: float | int = 10
+
+
 class Settings:
     app: AppSettings = AppSettings()
     cors: CORSSettings = CORSSettings()
@@ -104,6 +109,7 @@ class Settings:
     redis: RedisSettings = RedisSettings()
     rabbitmq: RabbitMQSettings = RabbitMQSettings()
     uvicorn: UvicornSettings = UvicornSettings()
+    taskiq: TaskiqSettings = TaskiqSettings()
 
 
 settings = Settings()
