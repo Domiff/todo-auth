@@ -1,4 +1,4 @@
-from taskiq import SmartRetryMiddleware, TaskiqEvents, TaskiqState, TaskiqScheduler
+from taskiq import SmartRetryMiddleware, TaskiqEvents, TaskiqScheduler, TaskiqState
 from taskiq.schedule_sources import LabelScheduleSource
 from taskiq_aio_pika import AioPikaBroker, Exchange, Queue
 

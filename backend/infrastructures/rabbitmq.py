@@ -19,6 +19,7 @@ lock = asyncio.Lock()
 
 EXCHANGE = "todo.users"
 
+
 def to_json_value(value: object) -> str:
     if isinstance(value, UUID):
         return str(value)

@@ -1,8 +1,8 @@
 import asyncio
 
 from backend.core.logging import setup_logging
-from backend.outbox.relay import publish_outbox
 from backend.infrastructures.rabbitmq import EXCHANGE, connect, disconnect
+from backend.outbox.relay import publish_outbox
 
 POLL_INTERVAL_SEC = 5
 

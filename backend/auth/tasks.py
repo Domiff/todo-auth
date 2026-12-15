@@ -1,12 +1,12 @@
 from datetime import UTC, datetime, timedelta
 
+from backend.auth.repositories import UserRepository
+from backend.auth.schemas import UserEventType, UserRoutingKey, UserSchema
 from backend.core.logging import get_logger
 from backend.core.settings import settings
-from backend.infrastructures.taskiq import broker
 from backend.infrastructures.postgresql import session_maker
+from backend.infrastructures.taskiq import broker
 from backend.outbox.repositories import OutboxRepository
-from backend.auth.repositories import UserRepository
-from backend.auth.schemas import UserSchema, UserEventType, UserRoutingKey
 
 logger = get_logger(__name__)
 

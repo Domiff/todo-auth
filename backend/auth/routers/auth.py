@@ -1,19 +1,16 @@
-from fastapi import APIRouter, Response, status, Request, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from backend.auth.depends import (
     AccessTokenDep,
     AuthServiceDep,
     CurrentUserDep,
     RefreshTokenDep,
-    UserRepositoryDep,
-    UserServiceDep,
 )
 from backend.auth.schemas import (
     CredentialsSchema,
-    UserSchema,
     TgSyncCredentialsSchema,
     TokenSchema,
-    UserDeleteSchema,
+    UserSchema,
 )
 
 router = APIRouter(prefix="/auth", tags=["Auth"])

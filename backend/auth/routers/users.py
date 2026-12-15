@@ -2,13 +2,12 @@ from fastapi import APIRouter, status
 
 from backend.auth.depends import (
     CurrentUserDep,
-    UserRepositoryDep,
     UserServiceDep,
 )
 from backend.auth.schemas import (
     CredentialsSchema,
-    UserSchema,
     UserDeleteSchema,
+    UserSchema,
 )
 
 router = APIRouter(prefix="/users", tags=["Users"])

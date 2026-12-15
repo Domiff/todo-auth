@@ -3,8 +3,8 @@ from typing import Any
 
 from sqlalchemy import select
 
-from backend.outbox.models import Outbox
 from backend.infrastructures.postgresql import BaseRepository
+from backend.outbox.models import Outbox
 
 
 class OutboxRepository(BaseRepository):

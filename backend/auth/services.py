@@ -3,20 +3,20 @@ from typing import TYPE_CHECKING
 
 import jwt
 from authx import RequestToken
-from fastapi import Response, HTTPException, status
+from fastapi import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.auth.exceptions import Unauthorized, PasswordsNotMatch
+from backend.auth.exceptions import PasswordsNotMatch, Unauthorized
 from backend.auth.repositories import UserRepository
 from backend.auth.schemas import (
     CredentialsSchema,
-    TokenSchema,
     TgSyncCredentialsSchema,
+    TokenSchema,
     UserDeleteSchema,
-    UserSchema,
     UserEventType,
     UserRoutingKey,
+    UserSchema,
 )
 from backend.auth.security import auth
 from backend.auth.utils import hash_password, verify_password
@@ -40,7 +40,7 @@ class AuthService:
         self.user_repo = UserRepository(self.session)
 
     @staticmethod
-    def _authenticate(user: "User", response: Response) -> TokenSchema:
+    def _authenticate(user: User, response: Response) -> TokenSchema:
         token_pair = auth.create_token_pair(
             uid=str(user.id), data={"tg_id": str(user.tg_id)}
         )

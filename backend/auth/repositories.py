@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -53,7 +53,9 @@ class UserRepository(BaseRepository):
 
     async def delete(self, user: User, is_soft: bool) -> None:
         if is_soft:
-            await self.update(user, {"is_active": False, "inactive_at": datetime.now(UTC)})
+            await self.update(
+                user, {"is_active": False, "inactive_at": datetime.now(UTC)}
+            )
         else:
             await self.session.delete(user)
             await self.session.flush()
