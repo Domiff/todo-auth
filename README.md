@@ -14,7 +14,11 @@ password and get a **JWT** pair: the access token in the response body and the r
   (Redis `SET NX`), so two concurrent requests with the same token can't both get a new pair.
 - **Logout**: revokes both tokens. Revoked tokens are kept in Redis by `jti` until they expire.
 - **Admin panel**: sqladmin at `/admin` for active superusers — manage users and inspect outbox events.
-- **Users**: account delete (soft or hard) and restore for inactive accounts.
+- **Users**: account delete (soft or hard) and restore for inactive accounts. Soft delete sets
+  `is_active=false` and `inactive_at`; restore clears `inactive_at`.
+- **Inactive cleanup**: a **Taskiq** cron hard-deletes inactive users after a configurable retention
+  period (default 30 days), with the same outbox event as manual hard delete. Only users with
+  `inactive_at` set and older than the retention window are eligible.
 - **Messaging**: transactional outbox — hard delete enqueues a `todo.user.deleted.v1` event;
   a separate **outbox relay** worker publishes to RabbitMQ (`todo.users`, routing key `users.deleted`).
   Soft delete does not emit an event (tasks in todo-api stay until the user is hard-deleted).
@@ -28,6 +32,7 @@ password and get a **JWT** pair: the access token in the response body and the r
 | Database       | PostgreSQL, SQLAlchemy 2 (asyncio, asyncpg), Alembic            |
 | Token blocklist| Redis                                                           |
 | Messaging      | RabbitMQ (aio-pika)                                             |
+| Background jobs| Taskiq (taskiq-aio-pika): worker + scheduler for inactive-user cleanup |
 | Admin          | sqladmin                                                        |
 | Tooling        | uv, Ruff                                                        |
 | Infrastructure | Postgres, Redis and RabbitMQ live in [todo-infrastructure](#infrastructure) |
@@ -40,16 +45,16 @@ password and get a **JWT** pair: the access token in the response body and the r
 │   ├── main.py                    # Uvicorn entry (app = create_app())
 │   ├── run_outbox.py              # outbox relay worker (polling loop)
 │   ├── core/                      # settings, logging, app factory, /health, errors
-│   ├── auth/                      # models, repositories, services, routers, authx
+│   ├── auth/                      # models, repositories, services, routers, tasks, authx
 │   ├── outbox/                    # outbox model, repository, relay, sqladmin view
 │   ├── admin/                     # sqladmin setup and admin login backend
-│   └── infrastructures/           # postgresql, redis and rabbitmq (used by relay)
+│   └── infrastructures/           # postgresql, redis, rabbitmq, taskiq broker
 ├── migrations/                    # Alembic migrations
 ├── templates/sqladmin/            # sqladmin template overrides (email login form)
 ├── keys/                          # RSA key pair for JWT (gitignored)
 ├── alembic.ini
 ├── Dockerfile
-├── docker-compose.yml             # auth API + outbox relay; infra in todo-infrastructure
+├── docker-compose.yml             # auth API, outbox relay, taskiq worker and scheduler
 ├── pyproject.toml
 └── uv.lock
 ```
@@ -80,6 +85,18 @@ cp .env_template .env
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`              | `todo-redis`, `6379` and `0` in Docker; `127.0.0.1` on the host         |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD`                | Same credentials as in todo-infrastructure's `.env`                     |
 | `RABBITMQ_HOST`, `RABBITMQ_PORT`                    | `todo-rabbitmq` and `5672` in Docker; `127.0.0.1` on the host           |
+
+Optional overrides (defaults in code if unset):
+
+| Variable                                  | Purpose                                                                 |
+|-------------------------------------------|-------------------------------------------------------------------------|
+| `INACTIVE_USER_CLEANUP_BATCH_SIZE`        | Max inactive users hard-deleted per cron run (default `10`)             |
+| `INACTIVE_USER_CLEANUP_INTERVAL_SECONDS`  | How often the scheduler enqueues cleanup (default `3600`, one hour)     |
+| `INACTIVE_USER_RETENTION_SECONDS`         | Seconds after `inactive_at` before hard delete (default `2592000`, 30 days) |
+| `TASKIQ_RETRY_COUNT`                      | Taskiq `SmartRetryMiddleware` retries (default `5`)                       |
+| `TASKIQ_RETRY_DELAY`                      | Base delay between Taskiq retries in seconds (default `10`)             |
+
+Taskiq uses a dedicated RabbitMQ exchange/queue prefix `todo.auth.tasks` (not the `todo.users` outbox exchange).
 
 ### JWT keys
 
@@ -121,6 +138,18 @@ mounts `./keys` read-only.
    uv run python -m backend.run_outbox
    ```
 
+6. (Optional) Start Taskiq **scheduler** and **worker** in separate terminals (both need Postgres and
+   RabbitMQ; the API does not enqueue these jobs):
+   ```bash
+   uv run taskiq scheduler backend.infrastructures.taskiq:scheduler \
+     --fs-discover --tasks-pattern 'backend/**/tasks.py'
+   ```
+   ```bash
+   uv run taskiq worker backend.infrastructures.taskiq:broker \
+     --fs-discover --tasks-pattern 'backend/**/tasks.py' \
+     --no-configure-logging --workers 1
+   ```
+
 The refresh cookie is set with the `Secure` flag, so a client opened over plain HTTP may not send it
 back. Browsers allow it on `localhost`, but Insomnia, Postman and curl don't.
 
@@ -130,9 +159,10 @@ Postgres, Redis and RabbitMQ are not part of this repository. They run in the se
 **todo-infrastructure** stack, and this service connects to it over the external Docker network
 **`todo-network`**.
 
-Start order: **todo-infrastructure → todo-auth** (API and outbox worker). The API only needs
-Postgres and Redis; RabbitMQ is used by the **outbox** container / `run_outbox`, not by Uvicorn
-lifespan.
+Start order: **todo-infrastructure → todo-auth**. The API only needs Postgres and Redis at runtime;
+RabbitMQ is used by the **outbox** relay and by **Taskiq** (worker + scheduler), not by Uvicorn lifespan.
+The outbox container waits until `auth` is healthy; Taskiq services start independently and reconnect
+if RabbitMQ or Postgres are briefly unavailable.
 
 ## Docker Compose
 
@@ -153,10 +183,12 @@ lifespan.
    docker compose exec auth alembic upgrade head
    ```
 
-| Service        | Container          | Port                 | Notes                                                    |
-|----------------|--------------------|----------------------|----------------------------------------------------------|
-| Auth (Uvicorn) | `todo-auth`        | 8010 (not published) | `GET /health` for Docker healthcheck; on `todo-network` as `todo-auth:8010` |
-| Outbox relay   | `todo-auth-outbox` | —                    | `python -m backend.run_outbox`; starts after `auth` is healthy |
+| Service           | Container                   | Port                 | Notes                                                    |
+|-------------------|-----------------------------|----------------------|----------------------------------------------------------|
+| Auth (Uvicorn)    | `todo-auth`                 | 8010 (not published) | `GET /health` for Docker healthcheck; on `todo-network` as `todo-auth:8010` |
+| Outbox relay      | `todo-auth-outbox`          | —                    | `python -m backend.run_outbox`; starts after `auth` is healthy |
+| Taskiq worker     | `todo-auth-tasks`           | —                    | Runs `remove_user_task` (hard delete + outbox)           |
+| Taskiq scheduler  | `todo-auth-taskiq-scheduler`| —                    | Enqueues cleanup on `INACTIVE_USER_CLEANUP_INTERVAL_SECONDS` |
 
 ### Reverse proxy
 
@@ -268,7 +300,7 @@ Views are grouped in the sidebar:
 
 | Category     | View    | What you can do |
 |--------------|---------|-----------------|
-| **Access**   | Users   | Create and edit users, `tg_id`, `is_active`, `is_superuser`; bulk toggle active |
+| **Access**   | Users   | Create and edit users, `tg_id`, `is_active`, `is_superuser`, `inactive_at`; bulk toggle active (sets or clears `inactive_at`) |
 | **Messaging**| Outbox  | Read-only list of outbox rows (event type, routing key, `processed_at`, payload JSON) |
 
 **Users** — change **Telegram ID** (`tg_id`, optional, unique). Existing sessions keep the old JWT
